@@ -133,6 +133,25 @@ async def process_review(
             sources_count=len(ingestion_results),
         )
 
+        # Step 2a: Nothing was ingested, so there is nothing to review.
+        # Fail the review with a stated reason instead of generating
+        # feedback for a profile with no content behind it (issue #36).
+        if not ingestion_results:
+            log.warning(
+                "review_processing_no_sources",
+                review_id=str(review_id),
+                profile_id=str(profile_id),
+            )
+            review.status = "failed"
+            review.error_message = (
+                "This profile has no ingested content to review. "
+                "Add a GitHub username, a portfolio URL, or a resume, "
+                "then request the review again."
+            )
+            db.add(review)
+            await db.commit()
+            return
+
         # Step 3: Run agent orchestration
         agent_output = await _run_agent_orchestration(profile, ingestion_results)
         log.info(
